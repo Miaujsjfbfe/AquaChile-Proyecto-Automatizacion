@@ -7,7 +7,7 @@ export default function Navbar() {
   const isActive = (path) => location.pathname === path;
 
   return (
-    <header className="fixed top-0 left-0 right-0 z-50 bg-slate-100/95 backdrop-blur-md border-b border-slate-300 shadow-sm">
+<header className="fixed top-0 left-0 right-0 z-50 !bg-white border-b border-slate-200 shadow-sm">
       <div className="h-16 w-full px-6 flex items-center justify-between">
         
         {/* Logo y Enlaces de Navegación */}

@@ -1,51 +1,77 @@
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
+import { login } from '../services/auth';
+
+// Imagen de fondo: debe estar en la carpeta /public
+const FONDO_IMG = '/fondo_agua.jpg';
+
+/* ------------------------ FONDO CON IMAGEN ------------------------ */
+const FondoAgua = () => (
+  <>
+    <div
+      className="absolute inset-0 bg-cover bg-no-repeat"
+      style={{ backgroundImage: `url('${FONDO_IMG}')`, backgroundPosition: 'center 40%' }}
+    />
+    <div
+      className="absolute inset-0"
+      style={{
+        background:
+          'linear-gradient(180deg, rgba(0,22,41,0.35) 0%, rgba(0,22,41,0.15) 50%, rgba(0,22,41,0.6) 100%)',
+      }}
+    />
+  </>
+);
 
 export default function Login() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [cargando, setCargando] = useState(false);
   const navigate = useNavigate();
 
-  const handleLogin = (e) => {
+  const handleLogin = async (e) => {
     e.preventDefault();
-    if (email && password) {
-      // Aquí puedes agregar validaciones reales si gustas, por ahora valida que existan
-      navigate('/dashboard');
-    } else {
+    if (!email || !password) {
       alert('Por favor ingresa un correo y contraseña válidos.');
+      return;
+    }
+
+    setCargando(true);
+    try {
+      const usuario = await login(email, password);
+      navigate(usuario.rol === 'EVALUADOR' ? '/evaluador' : '/reclutador');
+    } catch (err) {
+      alert(err.status === 400 ? 'Revisa el formato del correo.' : 'Correo o contraseña incorrectos.');
+    } finally {
+      setCargando(false);
     }
   };
 
-  // Modificado: Ahora solo autocompleta los campos para que presiones el botón de inicio de sesión
+  // Autocompleta los campos (solo para pruebas; usa usuarios que existan en tu tabla)
   const handleQuickLogin = (quickEmail) => {
     setEmail(quickEmail);
-    setPassword('12345678');
+    setPassword('Demo1234!');
   };
 
   return (
-    <div className="min-h-screen w-full bg-[#f4f6f9] flex flex-col items-center justify-between p-6">
-      
-      {/* Contenedor central */}
-      <div className="flex-1 flex flex-col items-center justify-center w-full">
-        <div className="w-full max-w-xl bg-white rounded-2xl shadow-xl border border-slate-200 p-10 flex flex-col gap-6">
-          
-          {/* Logo y Encabezado */}
+    <div className="relative min-h-screen w-full bg-[#001629] flex flex-col items-center justify-between p-6 overflow-hidden">
+      <FondoAgua />
+
+      <div className="relative z-10 flex-1 flex flex-col items-center justify-center w-full">
+        <div className="w-full max-w-xl bg-white rounded-2xl shadow-2xl border border-slate-200 p-10 flex flex-col gap-6">
+
           <div className="flex flex-col items-center text-center gap-1.5">
             <div className="flex items-center gap-2 text-slate-900 font-bold text-xl tracking-tight">
               <span className="w-3.5 h-3.5 rounded-full bg-blue-600 inline-block"></span>
               AquaChile
             </div>
             <span className="text-[11px] font-bold text-slate-500 uppercase tracking-widest">Personas</span>
-            
+
             <h1 className="text-2xl font-bold text-slate-900 mt-3 tracking-tight">Iniciar Sesión</h1>
             <p className="text-xs text-slate-500">Acceso al portal corporativo para evaluadores y analistas</p>
           </div>
 
-          {/* Formulario */}
           <form onSubmit={handleLogin} className="flex flex-col gap-4">
-            
-            {/* Campo Correo */}
             <div className="flex flex-col gap-1.5">
               <label className="text-xs font-bold text-slate-800">Correo Corporativo</label>
               <div className="relative">
@@ -63,7 +89,6 @@ export default function Login() {
               </div>
             </div>
 
-            {/* Campo Contraseña */}
             <div className="flex flex-col gap-1.5">
               <div className="flex items-center justify-between">
                 <label className="text-xs font-bold text-slate-800">Contraseña</label>
@@ -71,7 +96,7 @@ export default function Login() {
               </div>
               <div className="relative">
                 <input
-                  type={showPassword ? "text" : "password"}
+                  type={showPassword ? 'text' : 'password'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••••••"
@@ -86,28 +111,27 @@ export default function Login() {
                   onClick={() => setShowPassword(!showPassword)}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-900 text-xs font-bold"
                 >
-                  {showPassword ? "Ocultar" : "Ver"}
+                  {showPassword ? 'Ocultar' : 'Ver'}
                 </button>
               </div>
             </div>
 
-            {/* Recordar sesión */}
             <div className="flex items-center gap-2 mt-1">
               <input type="checkbox" id="remember" className="w-4 h-4 rounded border-slate-300 text-blue-900 focus:ring-blue-800 cursor-pointer" />
               <label htmlFor="remember" className="text-xs text-slate-700 font-medium cursor-pointer">Recordar sesión en este equipo</label>
             </div>
 
-            {/* Botón Submit (Ahora este es el que valida y procesa el ingreso) */}
             <button
               type="submit"
-              className="w-full bg-[#0a1b2a] hover:bg-slate-800 text-white font-bold text-sm py-3 rounded-xl transition-all shadow-md active:scale-98 flex items-center justify-center gap-2 mt-2 cursor-pointer"
+              disabled={cargando}
+              className="w-full bg-[#0a1b2a] hover:bg-slate-800 disabled:bg-slate-500 text-white font-bold text-sm py-3 rounded-xl transition-all shadow-md active:scale-98 flex items-center justify-center gap-2 mt-2 cursor-pointer"
             >
-              <span>Iniciar Sesión</span>
-              <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
+              <span>{cargando ? 'Ingresando…' : 'Iniciar Sesión'}</span>
+              {!cargando && <span className="material-symbols-outlined text-[16px]">arrow_forward</span>}
             </button>
           </form>
 
-          {/* Acceso Rápido Demo (Solo autocompleta para probar) */}
+          {/* Acceso Rápido Demo: bórralo antes de publicar */}
           <div className="bg-[#f4f7fa] border border-slate-200 rounded-xl p-4 flex flex-col gap-2.5">
             <div className="flex items-center justify-between text-xs font-bold text-slate-700">
               <span className="flex items-center gap-1.5">
@@ -116,7 +140,7 @@ export default function Login() {
               </span>
               <span className="text-[10px] bg-slate-200 border border-slate-300 px-1.5 py-0.5 rounded text-slate-700 font-mono font-bold">QA</span>
             </div>
-            
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <button
                 type="button"
@@ -144,18 +168,16 @@ export default function Login() {
             </div>
           </div>
 
-          {/* Enlace para volver al formulario público */}
           <div className="text-center pt-2 border-t border-slate-100">
             <Link to="/" className="text-xs font-semibold text-blue-700 hover:underline inline-flex items-center gap-1">
-              <span>←</span> Volver al formulario de postulación de candidatos
+              <span>←</span> Volver al portal de empleos
             </Link>
           </div>
 
         </div>
       </div>
 
-      {/* Footer corporativo inferior */}
-      <div className="mt-6 text-center text-xs text-slate-500 flex flex-col sm:flex-row gap-2 sm:gap-6 items-center justify-center">
+      <div className="relative z-10 mt-6 text-center text-xs text-white/80 flex flex-col sm:flex-row gap-2 sm:gap-6 items-center justify-center">
         <span>© 2026 AquaChile S.A. Todos los derechos reservados.</span>
         <span>•</span>
         <span>Gerencia de Personas & Desarrollo Organizacional</span>
