@@ -5,6 +5,15 @@ MVP desarrollado para la asignatura **DSY1104 - Desarrollo Full Stack II** en re
 ## Integrantes del Equipo
 - **Paz**
 
+
+## Documentación y evidencia
+
+# Carpeta Drive donde se almacenan los cvs:
+https://drive.google.com/drive/folders/1LGe2VlXKbuMonK5-y1H1sB2ThAy4x0gk?usp=sharing
+
+# Videos de Prueba y PostMan:
+https://drive.google.com/drive/folders/1CUHtT7GncckfPvm2Z2L7POv8Y1npjw25?usp=sharing
+
 ---
 
 ## 📌 Contexto del Proyecto y Solución VcM
@@ -45,3 +54,4 @@ npm install
 
 # 4. Iniciar el servidor de desarrollo
 npm run dev
+
