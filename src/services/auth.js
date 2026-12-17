@@ -7,7 +7,7 @@ export async function login(email, password) {
     usuario: r.usuario,
     expiraEn: Date.now() + (r.expiraEnSegundos || 28800) * 1000,
   });
-  return r.usuario; // { id, nombre, email, rol, ... }
+  return r.usuario;
 }
 
 export const logout = () => clearSession();

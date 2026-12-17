@@ -1,118 +1,67 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
 import Navbar from '../components/Navbar';
+import { listarSolicitudes, cambiarEstado, reanalizar } from '../services/solicitudes';
+import { listarEvaluaciones } from '../services/evaluaciones';
 
 const POR_PAGINA = 5;
 
 const FUENTE_TITULO = { fontFamily: "'Plus Jakarta Sans', 'Inter', sans-serif" };
 
 /* ------------------------------------------------------------------ */
-/* Datos iniciales (se usan si localStorage está vacío)                */
+/* Mapeo backend -> fila del dashboard                                  */
 /* ------------------------------------------------------------------ */
 
-const DATOS_INICIALES = [
-  {
-    id: 1042,
-    rut: '15.824.912-8',
-    candidato: 'Rodrigo Morales Valdés',
-    email: 'r.morales.v@salmonchile.cl',
-    telefono: '+56912345678',
-    familiaCargo: 'Producción Agua Mar',
-    cargo: 'Jefe Centro Cultivo Aysén',
-    idoneidad: 92,
-    estado: 'Estado 1: En Entrevista',
-    evaluadorResponsable: 'Camila Soto R.',
-    competencias: [
-      { texto: 'Inglés B2', tono: 'azul' },
-      { texto: 'Acuicultura', tono: 'gris' },
-      { texto: 'Liderazgo', tono: 'gris' },
-    ],
-    fecha: '24 Oct 2024',
-    hora: '09:45 hrs',
-    driveFileUrl: '#',
-  },
-  {
-    id: 1041,
-    rut: '18.490.231-K',
-    candidato: 'Francisca Palma Ojeda',
-    email: 'f.palma.tec@outlook.com',
-    telefono: '+56987654321',
-    familiaCargo: 'Operaciones y Flota',
-    cargo: 'Técnico Mantenimiento',
-    idoneidad: 85,
-    estado: 'Estado 0: Registrado',
-    evaluadorResponsable: 'Asignar',
-    competencias: [
-      { texto: 'SAP PM', tono: 'azul' },
-      { texto: 'Mecánica', tono: 'gris' },
-    ],
-    fecha: '22 Oct 2024',
-    hora: '14:20 hrs',
-    driveFileUrl: '#',
-  },
-  {
-    id: 1040,
-    rut: '17.103.884-2',
-    candidato: 'Matías Barrientos Krause',
-    email: 'mbarrientos@gmail.com',
-    telefono: '+56911223344',
-    familiaCargo: 'Calidad e Inocuidad',
-    cargo: 'Analista Calidad',
-    idoneidad: 95,
-    estado: 'Completado / Idóneo',
-    evaluadorResponsable: 'Andrés Vergara',
-    competencias: [
-      { texto: 'HACCP', tono: 'verde' },
-      { texto: 'Inglés Avanzado', tono: 'azul' },
-    ],
-    fecha: '19 Oct 2024',
-    hora: '11:10 hrs',
-    driveFileUrl: '#',
-  },
-  {
-    id: 1039,
-    rut: '19.332.015-7',
-    candidato: 'Cristóbal Toro Sanhueza',
-    email: 'c.toro.calbuco@gmail.com',
-    telefono: '+56955667788',
-    familiaCargo: 'Procesamiento y Faena',
-    cargo: 'Operador Planta Calbuco',
-    idoneidad: 68,
-    estado: 'Estado 0: Registrado',
-    evaluadorResponsable: 'Camila Soto R.',
-    competencias: [
-      { texto: 'Faena Salmón', tono: 'gris' },
-      { texto: 'Buenas Prácticas', tono: 'gris' },
-    ],
-    fecha: '18 Oct 2024',
-    hora: '16:05 hrs',
-    driveFileUrl: '#',
-  },
-  {
-    id: 1038,
-    rut: '14.770.432-3',
-    candidato: 'Valeria Insunza L.',
-    email: 'v.insunza@logistica-austral.cl',
-    telefono: '+56933445566',
-    familiaCargo: 'Cadena de Suministro',
-    cargo: 'Subgerente Logística',
-    idoneidad: 74,
-    estado: 'Estado 1: En Entrevista',
-    evaluadorResponsable: 'Andrés Vergara',
-    competencias: [
-      { texto: 'Supply Chain', tono: 'azul' },
-      { texto: 'Inglés C1', tono: 'azul' },
-    ],
-    fecha: '15 Oct 2024',
-    hora: '08:30 hrs',
-    driveFileUrl: '#',
-  },
+const ESTADOS_API = [
+  { valor: 'PENDIENTE', label: 'Estado 0: Registrado' },
+  { valor: 'EN_PROCESO', label: 'Estado 1: En Entrevista' },
+  { valor: 'FINALIZADA', label: 'Completado / Idóneo' },
 ];
+
+const etiquetaEstado = (e = '') => {
+  const v = String(e).toUpperCase();
+  if (v === 'EN_PROCESO' || v.includes('ENTREVISTA')) return 'Estado 1: En Entrevista';
+  if (v === 'FINALIZADA' || v.includes('COMPLET') || v.includes('IDONE')) return 'Completado / Idóneo';
+  return 'Estado 0: Registrado';
+};
+
+const solicitudAFila = (s, evaluaciones = []) => {
+  const c = s.candidato || {};
+  const ev = evaluaciones.find((e) => (e.solicitudId ?? e.solicitud?.id) === s.id);
+  const nombreEvaluador =
+    ev?.evaluador?.nombre ||
+    ev?.evaluador?.nombreCompleto ||
+    ev?.evaluadorNombre ||
+    '';
+
+  return {
+    id: s.id,
+    candidato: c.nombre || '',
+    rut: c.rut || '',
+    email: c.email || '',
+    telefono: c.telefono || '',
+    cargo: s.cargo,
+    familiaCargo: s.familiaCargo,
+    idoneidad: s.afinidad ?? null,
+    analisisIaEstado: s.analisisIaEstado || '',
+    estadoApi: s.estado,
+    estado: etiquetaEstado(s.estado),
+    evaluadorResponsable: nombreEvaluador,
+    competencias: (s.etiquetas || []).slice(0, 3),
+    fechaSolicitud: s.fechaSolicitud,
+    driveUrl: s.driveUrl || null,
+    tieneCv: s.tieneCv,
+    resumenCv: s.resumenCv || '',
+    puntosClave: s.puntosClave || [],
+    coincidencias: s.coincidencias || [],
+    brechas: s.brechas || [],
+  };
+};
 
 /* ------------------------------------------------------------------ */
 /* Estilos auxiliares                                                  */
 /* ------------------------------------------------------------------ */
 
-// Avatares con degradado (se asigna según el id)
 const AVATARES = [
   { fondo: 'from-[#002b49] to-[#006398]', anillo: 'ring-blue-300' },
   { fondo: 'from-amber-600 to-orange-500', anillo: 'ring-amber-300' },
@@ -166,7 +115,6 @@ const ACENTOS = {
   psicologo: 'Psicólogo',
 };
 
-// "jefe de procesamiento" → "Jefe de Procesamiento"
 const capitalizar = (texto) => {
   if (!texto) return '';
   return String(texto)
@@ -175,7 +123,6 @@ const capitalizar = (texto) => {
     .map((palabra, i) => {
       const minuscula = palabra.toLowerCase();
       if (ACENTOS[minuscula]) return ACENTOS[minuscula];
-      // Siglas cortas (SAP, PM, TI) se respetan
       if (palabra.length <= 3 && palabra === palabra.toUpperCase() && /[A-Z]/.test(palabra)) {
         return palabra;
       }
@@ -185,8 +132,6 @@ const capitalizar = (texto) => {
     .join(' ');
 };
 
-// "2026-11-05" → { fecha: "05 Nov 2026", hora: "" }
-// "2026-11-05T14:30:00" → { fecha: "05 Nov 2026", hora: "14:30 hrs" }
 const formatearFecha = (valor) => {
   if (!valor) return { fecha: '—', hora: '' };
   const texto = String(valor);
@@ -207,11 +152,9 @@ const formatearFecha = (valor) => {
     }
   }
 
-  // Ya viene formateada (ej. "24 Oct 2024")
   return { fecha: texto, hora: '' };
 };
 
-// Acepta lista de textos, lista de objetos { texto, tono } o un texto separado por comas
 const normalizarCompetencias = (valor) => {
   if (!valor) return [];
   const lista = Array.isArray(valor) ? valor : String(valor).split(/[,;]/);
@@ -228,7 +171,6 @@ const esCompletado = (estado) =>
 const esEnProceso = (estado) =>
   estado?.includes('Entrevista') || estado?.includes('proceso');
 
-// 1 2 3 … 10
 const paginasVisibles = (actual, total) => {
   if (total <= 6) return Array.from({ length: total }, (_, i) => i + 1);
   const set = new Set([1, 2, actual - 1, actual, actual + 1, total]);
@@ -310,13 +252,6 @@ const IconoCerrar = (p) => (
     <path d="M18 6 6 18M6 6l12 12" />
   </Icono>
 );
-const IconoImprimir = (p) => (
-  <Icono {...p}>
-    <path d="M6 9V2h12v7" />
-    <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
-    <rect x="6" y="14" width="12" height="8" />
-  </Icono>
-);
 const IconoChevron = ({ direccion, ...p }) => (
   <Icono {...p}>{direccion === 'izq' ? <path d="m15 18-6-6 6-6" /> : <path d="m9 18 6-6-6-6" />}</Icono>
 );
@@ -326,33 +261,42 @@ const IconoChevron = ({ direccion, ...p }) => (
 /* ------------------------------------------------------------------ */
 
 export default function Dashboard() {
+  const navigate = useNavigate();
+
   const [solicitudes, setSolicitudes] = useState([]);
+  const [cargando, setCargando] = useState(true);
+  const [error, setError] = useState(false);
+  const [accion, setAccion] = useState(null);
+  const [errorAccion, setErrorAccion] = useState('');
   const [busqueda, setBusqueda] = useState('');
   const [filtroEstado, setFiltroEstado] = useState('all');
   const [filtroPsicologo, setFiltroPsicologo] = useState('all');
   const [pagina, setPagina] = useState(1);
-  const [expediente, setExpediente] = useState(null); // candidato mostrado en el modal "Ver"
+  const [expediente, setExpediente] = useState(null);
 
-  useEffect(() => {
-    const guardados = JSON.parse(localStorage.getItem('aquachile_solicitudes') || '[]');
-
-    if (guardados.length === 0) {
-      localStorage.setItem('aquachile_solicitudes', JSON.stringify(DATOS_INICIALES));
-      setSolicitudes(DATOS_INICIALES);
-      return;
-    }
-
-    // Si un registro guardado es uno de los de prueba pero no trae los campos
-    // nuevos (competencias, fecha, hora), los completamos desde los datos iniciales.
-    setSolicitudes(
-      guardados.map((item) => {
-        const base = DATOS_INICIALES.find((d) => d.id === item.id);
-        return base ? { ...base, ...item } : item;
+  const cargar = useCallback(() => {
+    setCargando(true);
+    setError(false);
+    Promise.all([listarSolicitudes(), listarEvaluaciones().catch(() => [])])
+      .then(([sols, evs]) => {
+        const lista = Array.isArray(sols) ? sols : [];
+        const evals = Array.isArray(evs) ? evs : [];
+        setSolicitudes(lista.map((s) => solicitudAFila(s, evals)));
       })
-    );
+      .catch(() => setError(true))
+      .finally(() => setCargando(false));
   }, []);
 
-  // Cerrar el modal con Escape
+  useEffect(() => {
+    cargar();
+  }, [cargar]);
+
+  useEffect(() => {
+    if (!solicitudes.some((s) => s.analisisIaEstado === 'PENDIENTE')) return;
+    const t = setInterval(cargar, 5000);
+    return () => clearInterval(t);
+  }, [solicitudes, cargar]);
+
   useEffect(() => {
     if (!expediente) return undefined;
     const alPresionar = (e) => e.key === 'Escape' && setExpediente(null);
@@ -360,7 +304,42 @@ export default function Dashboard() {
     return () => window.removeEventListener('keydown', alPresionar);
   }, [expediente]);
 
-  // Filtrado reactivo
+  const reemplazar = (dto) => {
+    const previa = solicitudes.find((s) => s.id === dto.id);
+    const fila = {
+      ...solicitudAFila(dto),
+      evaluadorResponsable: previa?.evaluadorResponsable || '',
+    };
+    setSolicitudes((prev) => prev.map((s) => (s.id === fila.id ? fila : s)));
+    setExpediente(fila);
+  };
+
+  const onCambiarEstado = async (valor) => {
+    if (!valor || !expediente) return;
+    setAccion('estado');
+    setErrorAccion('');
+    try {
+      reemplazar(await cambiarEstado(expediente.id, valor));
+    } catch {
+      setErrorAccion('No se pudo cambiar el estado.');
+    } finally {
+      setAccion(null);
+    }
+  };
+
+  const onReanalizar = async () => {
+    if (!expediente) return;
+    setAccion('reanalizar');
+    setErrorAccion('');
+    try {
+      reemplazar(await reanalizar(expediente.id));
+    } catch {
+      setErrorAccion('No se pudo reanalizar el CV.');
+    } finally {
+      setAccion(null);
+    }
+  };
+
   const solicitudesFiltradas = solicitudes.filter((item) => {
     const texto = busqueda.toLowerCase();
     const coincideTexto =
@@ -380,26 +359,26 @@ export default function Dashboard() {
     const coincidePsicologo =
       filtroPsicologo === 'all' ||
       (filtroPsicologo === 'unassigned' && sinAsignar) ||
-      (filtroPsicologo === 'camila' && evaluador.includes('camila')) ||
-      (filtroPsicologo === 'andres' && (evaluador.includes('andrés') || evaluador.includes('andres'))) ||
-      (filtroPsicologo === 'valentina' && evaluador.includes('valentina'));
+      evaluador === filtroPsicologo.toLowerCase();
 
     return coincideTexto && coincideEstado && coincidePsicologo;
   });
 
-  // Paginación
   const totalPaginas = Math.max(1, Math.ceil(solicitudesFiltradas.length / POR_PAGINA));
   const paginaActual = Math.min(pagina, totalPaginas);
   const inicio = (paginaActual - 1) * POR_PAGINA;
   const solicitudesPagina = solicitudesFiltradas.slice(inicio, inicio + POR_PAGINA);
 
-  // Métricas
   const totalEnProceso = solicitudes.filter((s) => esEnProceso(s.estado)).length;
   const completadas = solicitudes.filter((s) => esCompletado(s.estado));
   const aptos = completadas.filter((s) => (s.idoneidad || 0) >= 70).length;
   const porcentajeAptos = completadas.length
     ? Math.round((aptos / completadas.length) * 100)
     : 0;
+
+  const evaluadores = [
+    ...new Set(solicitudes.map((s) => s.evaluadorResponsable).filter(Boolean)),
+  ].sort();
 
   const cambiar = (setter) => (e) => {
     setter(e.target.value);
@@ -538,9 +517,9 @@ export default function Dashboard() {
                 className="text-xs font-bold text-slate-900 bg-white border border-slate-800 rounded px-3 py-2.5 focus:outline-none cursor-pointer"
               >
                 <option value="all">Todos los Psicólogos</option>
-                <option value="camila">Ps. Camila Soto R.</option>
-                <option value="andres">Ps. Andrés Vergara</option>
-                <option value="valentina">Dra. Valentina Lagos Schmidt</option>
+                {evaluadores.map((n) => (
+                  <option key={n} value={n}>{n}</option>
+                ))}
                 <option value="unassigned">Sin Asignar</option>
               </select>
             </div>
@@ -567,8 +546,8 @@ export default function Dashboard() {
                 <tbody className="divide-y divide-slate-200 text-sm text-slate-900">
                   {solicitudesPagina.length > 0 ? (
                     solicitudesPagina.map((item) => {
-                      const porcentaje = item.idoneidad || 85;
-                      const compat = estiloCompat(porcentaje);
+                      const porcentaje = item.idoneidad;
+                      const compat = estiloCompat(porcentaje ?? 0);
                       const avatar = avatarDe(item.id);
                       const competencias = normalizarCompetencias(item.competencias);
                       const { fecha, hora: horaFormateada } = formatearFecha(
@@ -578,7 +557,6 @@ export default function Dashboard() {
 
                       return (
                         <tr key={item.id} className="hover:bg-blue-50/40 transition-colors">
-                          {/* Candidato */}
                           <td className="py-3.5 px-4">
                             <div className="flex items-center gap-3">
                               <div
@@ -597,7 +575,6 @@ export default function Dashboard() {
                             </div>
                           </td>
 
-                          {/* Cargo y área */}
                           <td className="py-3.5 px-4">
                             <div className="flex flex-col">
                               <span className="font-bold text-slate-950 text-base">{capitalizar(item.cargo)}</span>
@@ -605,20 +582,24 @@ export default function Dashboard() {
                             </div>
                           </td>
 
-                          {/* Compatibilidad */}
                           <td className="py-3.5 px-4">
-                            <div className="flex items-center justify-center gap-2.5">
-                              <div className="w-24 bg-slate-200 h-2.5 rounded-full overflow-hidden border border-slate-300">
-                                <div
-                                  className={`bg-gradient-to-r ${compat.barra} h-full rounded-full`}
-                                  style={{ width: `${porcentaje}%` }}
-                                />
+                            {porcentaje == null ? (
+                              <div className="text-center text-xs font-semibold text-slate-500">
+                                {item.analisisIaEstado || 'Sin análisis'}
                               </div>
-                              <span className={`font-bold text-sm ${compat.texto}`}>{porcentaje}%</span>
-                            </div>
+                            ) : (
+                              <div className="flex items-center justify-center gap-2.5">
+                                <div className="w-24 bg-slate-200 h-2.5 rounded-full overflow-hidden border border-slate-300">
+                                  <div
+                                    className={`bg-gradient-to-r ${compat.barra} h-full rounded-full`}
+                                    style={{ width: `${porcentaje}%` }}
+                                  />
+                                </div>
+                                <span className={`font-bold text-sm ${compat.texto}`}>{porcentaje}%</span>
+                              </div>
+                            )}
                           </td>
 
-                          {/* Competencias */}
                           <td className="py-3.5 px-4">
                             <div className="flex items-center gap-1.5 flex-wrap">
                               {competencias.length > 0 ? (
@@ -636,7 +617,6 @@ export default function Dashboard() {
                             </div>
                           </td>
 
-                          {/* Fecha */}
                           <td className="py-3.5 px-4">
                             <div className="flex flex-col">
                               <span className="font-semibold text-slate-900 text-sm">{fecha}</span>
@@ -644,16 +624,26 @@ export default function Dashboard() {
                             </div>
                           </td>
 
-                          {/* Acciones */}
                           <td className="py-3.5 px-4 text-right pr-6">
                             <div className="flex items-center justify-end gap-1.5">
                               <button
                                 type="button"
-                                onClick={() => setExpediente(item)}
+                                onClick={() => {
+                                  setErrorAccion('');
+                                  setExpediente(item);
+                                }}
                                 className="px-3.5 py-1.5 rounded-lg text-sm font-bold bg-blue-50/70 hover:bg-blue-100 text-[#006398] border border-blue-200 transition-colors cursor-pointer inline-flex items-center gap-1.5"
                               >
                                 <IconoOjo className="w-[18px] h-[18px]" />
                                 <span>Ver</span>
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => navigate(`/postulante/${item.id}`)}
+                                className="px-3.5 py-1.5 rounded-lg text-sm font-bold bg-[#002b49] hover:bg-[#001629] text-white transition-colors cursor-pointer"
+                              >
+                                Gestionar
                               </button>
                             </div>
                           </td>
@@ -663,7 +653,20 @@ export default function Dashboard() {
                   ) : (
                     <tr>
                       <td colSpan="6" className="py-10 text-center text-slate-500 text-sm">
-                        No se encontraron registros de postulaciones que coincidan con la búsqueda.
+                        {cargando ? (
+                          'Cargando postulaciones…'
+                        ) : error ? (
+                          <span className="text-rose-700">
+                            No pudimos cargar las postulaciones.{' '}
+                            <button type="button" onClick={cargar} className="font-semibold text-[#006398] hover:underline">
+                              Reintentar
+                            </button>
+                          </span>
+                        ) : solicitudes.length === 0 ? (
+                          'Aún no hay postulaciones.'
+                        ) : (
+                          'No se encontraron registros de postulaciones que coincidan con la búsqueda.'
+                        )}
                       </td>
                     </tr>
                   )}
@@ -671,7 +674,6 @@ export default function Dashboard() {
               </table>
             </div>
 
-            {/* Pie: contador + paginación */}
             <div className="pt-4 px-2 flex flex-col sm:flex-row items-center justify-between gap-2 border-t-2 border-slate-100 mt-2">
               <span className="text-xs text-slate-700 font-medium">
                 Mostrando{' '}
@@ -727,7 +729,6 @@ export default function Dashboard() {
         </div>
       </main>
 
-      {/* ============ MODAL: EXPEDIENTE RESUMIDO ============ */}
       {expediente && (
         <div
           className="fixed inset-0 bg-slate-950/40 backdrop-blur-[2px] z-50 flex items-center justify-center p-4"
@@ -751,10 +752,10 @@ export default function Dashboard() {
               <button
                 type="button"
                 onClick={() => setExpediente(null)}
-                className="text-slate-400 hover:text-slate-700 p-1"
                 aria-label="Cerrar"
+                className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
               >
-                <IconoCerrar className="w-6 h-6" />
+                <IconoCerrar className="w-5 h-5" />
               </button>
             </div>
 
@@ -762,55 +763,103 @@ export default function Dashboard() {
               <div className="p-2 bg-slate-50 border border-slate-200 rounded-lg flex flex-col">
                 <span className="text-xs text-slate-500">Compatibilidad</span>
                 <span className="text-sm text-slate-950 font-bold mt-0.5" style={FUENTE_TITULO}>
-                  {expediente.idoneidad || 85}%
+                  {expediente.idoneidad == null ? '—' : `${expediente.idoneidad}%`}
                 </span>
               </div>
               <div className="p-2 bg-slate-50 border border-slate-200 rounded-lg flex flex-col">
-                <span className="text-xs text-slate-500">Liderazgo y Equipos</span>
-                <span className="text-sm text-[#006398] font-bold mt-0.5" style={FUENTE_TITULO}>
-                  Nivel 4 / Avanzado
+                <span className="text-xs text-slate-500">Coincidencias con el cargo</span>
+                <span className="text-sm text-emerald-700 font-bold mt-0.5" style={FUENTE_TITULO}>
+                  {expediente.coincidencias.length}
                 </span>
               </div>
               <div className="p-2 bg-slate-50 border border-slate-200 rounded-lg flex flex-col">
-                <span className="text-xs text-slate-500">Tolerancia a Presión</span>
-                <span className="text-sm text-slate-950 font-bold mt-0.5" style={FUENTE_TITULO}>
-                  Percentil 88
+                <span className="text-xs text-slate-500">Brechas detectadas</span>
+                <span className="text-sm text-amber-700 font-bold mt-0.5" style={FUENTE_TITULO}>
+                  {expediente.brechas.length}
                 </span>
               </div>
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <span className="text-xs font-bold text-slate-900">
-                Conclusiones del Psicólogo Evaluador:
-              </span>
+              <span className="text-xs font-bold text-slate-900">Resumen del CV (análisis IA):</span>
               <p className="text-xs text-slate-600 bg-slate-50 border border-slate-200 p-4 rounded-lg leading-relaxed">
-                Candidato muestra alto apego a normas de seguridad marítima, sólidas
-                competencias para toma de decisiones bajo contingencias climáticas en
-                centros de cultivo remotos y asertividad comunicacional. Cumple con la
-                totalidad de los criterios exigidos para la posición.
+                {expediente.resumenCv ||
+                  `Análisis no disponible${expediente.analisisIaEstado ? ` (${expediente.analisisIaEstado})` : ''}.`}
               </p>
             </div>
 
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200">
+            {[
+              ['Puntos clave', expediente.puntosClave],
+              ['Coincidencias', expediente.coincidencias],
+              ['Brechas', expediente.brechas],
+            ].map(([titulo, lista]) =>
+              lista.length > 0 ? (
+                <div key={titulo} className="flex flex-col gap-1.5">
+                  <span className="text-xs font-bold text-slate-900">{titulo}:</span>
+                  <ul className="list-disc pl-5 text-xs text-slate-600 space-y-0.5">
+                    {lista.map((t, i) => (
+                      <li key={i}>{t}</li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null
+            )}
+
+            {errorAccion && <p className="text-xs font-semibold text-rose-700">{errorAccion}</p>}
+
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-200">
+              <select
+                aria-label="Cambiar estado"
+                value={expediente.estadoApi || ''}
+                disabled={accion !== null}
+                onChange={(e) => onCambiarEstado(e.target.value)}
+                className="text-xs font-bold text-slate-900 bg-white border border-slate-300 rounded-lg px-3 py-2 focus:outline-none cursor-pointer disabled:opacity-50"
+              >
+                {ESTADOS_API.map((e) => (
+                  <option key={e.valor} value={e.valor}>{e.label}</option>
+                ))}
+              </select>
+
+              <button
+                type="button"
+                onClick={onReanalizar}
+                disabled={accion !== null || !expediente.tieneCv}
+                className="px-3.5 py-2 text-xs font-semibold text-[#006398] border border-blue-200 bg-blue-50/70 hover:bg-blue-100 rounded-lg transition-colors disabled:opacity-50"
+              >
+                {accion === 'reanalizar' ? 'Reanalizando…' : 'Reanalizar CV'}
+              </button>
+
+              {expediente.driveUrl && (
+                <a
+                  href={expediente.driveUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center gap-1.5 px-4 py-2 text-xs bg-[#002b49] hover:bg-[#001629] text-white rounded-lg font-bold transition-colors"
+                >
+                  <IconoOjo className="w-4 h-4" />
+                  Ver carpeta en Drive
+                </a>
+              )}
+
+              <button
+                type="button"
+                onClick={() => navigate(`/postulante/${expediente.id}`)}
+                className="px-4 py-2 text-xs bg-[#002b49] hover:bg-[#001629] text-white rounded-lg font-bold transition-colors cursor-pointer"
+              >
+                Gestionar
+              </button>
+
               <button
                 type="button"
                 onClick={() => setExpediente(null)}
-                className="px-3.5 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-lg transition-colors"
+                className="px-3.5 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
               >
                 Cerrar
-              </button>
-              <button
-                type="button"
-                className="flex items-center gap-1.5 px-4 py-2 text-xs bg-[#002b49] hover:bg-[#001629] text-white rounded-lg font-bold transition-colors"
-              >
-                <IconoImprimir className="w-4 h-4" />
-                Descargar Dictamen Completo (PDF)
               </button>
             </div>
           </div>
         </div>
       )}
-
     </div>
   );
 }

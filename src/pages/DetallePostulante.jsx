@@ -1,37 +1,34 @@
-import React, { useState } from 'react';
-import { useNavigate, useLocation, useParams } from 'react-router-dom';
+import React, { useState, useEffect } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { obtenerSolicitud } from '../services/solicitudes';
 
 export default function DetallePostulante() {
   const navigate = useNavigate();
   const { id } = useParams();
-  const location = useLocation();
+  const [sol, setSol] = useState(null);
+  const [error, setError] = useState('');
 
-  // Si viene un candidato desde la tabla anterior lo usamos; si no, cargamos los datos de la maqueta
-  const candidatoPrevio = location.state?.entrevista;
+  useEffect(() => {
+    let vivo = true;
+    const cargar = () =>
+      obtenerSolicitud(id)
+        .then((s) => vivo && setSol(s))
+        .catch((e) => vivo && setError(e.message || 'No se pudo cargar la postulación'));
+    cargar();
+    // si el análisis IA sigue pendiente, vuelve a consultar
+    const t = setInterval(() => {
+      if (sol?.analisisIaEstado === 'PENDIENTE') cargar();
+    }, 5000);
+    return () => { vivo = false; clearInterval(t); };
+  }, [id, sol?.analisisIaEstado]);
 
-  const [formData, setFormData] = useState({
-    nombre: candidatoPrevio?.nombre || 'Valentina Andrea Morales Castro',
-    rut: candidatoPrevio?.rut || '16.789.432-K',
-    email: candidatoPrevio?.email || 'valentina.morales@aqua-talent.cl',
-    telefono: '+56 9 8765 4321',
-    familiaCargo: 'Cultivo y Agua de Mar',
-    nombreCargo: candidatoPrevio?.cargo || 'Jefe de Centro de Cultivo - Melinka',
-    sede: 'Aysén (Centros Fiordo y Melinka)',
-  });
+  if (error) return <div className="p-8 text-rose-700">{error}</div>;
+  if (!sol) return <div className="p-8 text-slate-500">Cargando postulación…</div>;
 
-  const handleChange = (e) => {
-    const { name, value } = e.target;
-    setFormData((prev) => ({ ...prev, [name]: value }));
-  };
-
-  // Extraer iniciales dinámicas para el avatar lateral
-  const iniciales = formData.nombre
-    .split(' ')
-    .slice(0, 2)
-    .map((n) => n[0])
-    .join('')
-    .toUpperCase();
-
+  const c = sol.candidato || {};
+  const iniciales = (c.nombre || '').split(' ').filter(Boolean).slice(0, 2).map((n) => n[0]).join('').toUpperCase();
+  const driveUrl = sol.carpetaId ? `https://drive.google.com/drive/folders/${sol.carpetaId}` : null;
+  // ...el return con el JSX
   return (
     <div className="min-h-screen bg-[#eaf0f8] text-[#0b1c30] font-sans py-6 px-4 sm:px-8">
       <div className="max-w-7xl mx-auto space-y-6">

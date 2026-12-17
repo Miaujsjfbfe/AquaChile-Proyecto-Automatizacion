@@ -1,6 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { listarOfertas } from '../services/ofertas';
+import { listarOfertasPublicas } from '../services/ofertas';
 
 const FONTS_CSS = `
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap');
@@ -48,7 +48,6 @@ const FAMILIAS = {
   tecnologia: { label: 'Tecnología e Innovación', chip: 'bg-sky-50 text-sky-700 border-sky-200', modal: 'bg-teal-50 text-teal-700 border-teal-200', icono: 'text-sky-500' },
 };
 
-// Palabras que, si aparecen en la categoría de la oferta, la asignan a una familia
 const PALABRAS_FAMILIA = {
   operaciones: ['opera', 'produc', 'cultivo', 'proces', 'faena', 'planta'],
   mantenimiento: ['manten', 'mantenc', 'flota', 'mecan'],
@@ -149,15 +148,21 @@ export default function PortalEmpleos() {
   const [pagina, setPagina] = useState(1);
   const [detalle, setDetalle] = useState(null);
 
-  useEffect(() => {
-    listarOfertas()
+  const cargar = useCallback(() => {
+    setCargando(true);
+    setError(false);
+    listarOfertasPublicas()
       .then((r) => {
         const lista = Array.isArray(r) ? r : [];
-        setVacantes(lista.filter((o) => o.publicada).map(ofertaAVacante));
+        setVacantes(lista.map(ofertaAVacante));
       })
       .catch(() => setError(true))
       .finally(() => setCargando(false));
   }, []);
+
+  useEffect(() => {
+    cargar();
+  }, [cargar]);
 
   useEffect(() => {
     if (!detalle) return undefined;
@@ -335,8 +340,18 @@ export default function PortalEmpleos() {
             Cargando convocatorias…
           </div>
         ) : error ? (
-          <div className="bg-white border border-rose-200 rounded-xl py-14 text-center text-sm text-rose-700">
-            No pudimos cargar las convocatorias. Recarga la página en unos minutos.
+          <div className="bg-white border border-rose-200 rounded-xl py-14 text-center space-y-3">
+            <p className="text-sm text-rose-700">
+              No pudimos cargar las convocatorias. Intenta nuevamente en unos minutos.
+            </p>
+            <button
+              type="button"
+              onClick={cargar}
+              className="inline-flex items-center gap-2 text-sm font-semibold text-[#006398] hover:underline"
+            >
+              <Icon name="refresh" className="w-3.5 h-3.5" />
+              Reintentar
+            </button>
           </div>
         ) : vacantesPagina.length > 0 ? (
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">

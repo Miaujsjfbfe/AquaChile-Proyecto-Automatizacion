@@ -16,25 +16,30 @@ export const getSession = () => {
 export const setSession = (s) => localStorage.setItem(KEY, JSON.stringify(s));
 export const clearSession = () => localStorage.removeItem(KEY);
 
-/**
- * api('/api/ofertas')
- * api('/api/x', { method: 'POST', body: {...} })
- * api('/api/solicitudes', { method: 'POST', formData })
- */
-export async function api(path, { method = 'GET', body, formData } = {}) {
+
+export async function api(path, { method = 'GET', body, formData, params, responseType } = {}) {
   const { token } = getSession();
   const headers = {};
   if (token) headers.Authorization = `Bearer ${token}`;
 
   let payload;
   if (formData) {
-    payload = formData; // el navegador pone el Content-Type con boundary
+    payload = formData;
   } else if (body !== undefined) {
     headers['Content-Type'] = 'application/json';
     payload = JSON.stringify(body);
   }
 
-  const res = await fetch(`${BASE}${path}`, { method, headers, body: payload });
+  let url = `${BASE}${path}`;
+  if (params) {
+    const q = new URLSearchParams();
+    for (const [k, v] of Object.entries(params))
+      if (v !== undefined && v !== null && v !== '') q.set(k, v);
+    const s = q.toString();
+    if (s) url += `?${s}`;
+  }
+
+  const res = await fetch(url, { method, headers, body: payload });
 
   if (res.status === 401 && path !== '/api/auth/login') {
     clearSession();
@@ -42,6 +47,7 @@ export async function api(path, { method = 'GET', body, formData } = {}) {
     throw Object.assign(new Error('Sesión expirada'), { status: 401 });
   }
 
+  if (res.ok && responseType === 'blob') return res.blob();
   if (res.status === 204) return null;
 
   let data = null;
